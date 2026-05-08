@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "652341424860",
+    "project_id": "laboratorio-2-sistemas-emb",
+    "storage_bucket": "laboratorio-2-sistemas-emb.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:652341424860:android:eaba3952a5d306af023a19",
+        "android_client_info": {
+          "package_name": "com.example.app_embebidos_1"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyClKrxE0ww1a6wAeieI82EqiGM40xG0GYE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,104 @@
+#include <WiFi.h>
+#include <FirebaseESP32.h>
+#include <LiquidCrystal_I2C.h>
+#include <NTPClient.h>
+#include <WiFiUdp.h>
+
+// --- CONFIGURACIÓN WIFI Y FIREBASE ---
+#define WIFI_SSID "TU_WIFI_NOMBRE"
+#define WIFI_PASSWORD "TU_PASSWORD"
+#define FIREBASE_HOST "TU_PROYECTO.firebaseio.com"
+#define FIREBASE_AUTH "TU_TOKEN_DATABASE"
+
+// --- CONFIGURACIÓN HARDWARE ---
+const int TRIG = 5;
+const int ECHO = 18;
+const int RELAY = 19;
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+// --- CALIBRACIÓN (Tanque 16cm - 1cm sensor - 4cm seguridad) ---
+const float DIST_VACIO = 15.0; // 0%
+const float DIST_LLENO = 4.0;  // 100%
+
+FirebaseData fbdo;
+FirebaseAuth auth;
+FirebaseConfig config;
+
+WiFiUDP ntpUDP;
+NTPClient timeClient(ntpUDP, "pool.ntp.org", -14400); // Ajusta según tu país
+
+bool bombaActiva = false;
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(TRIG, OUTPUT);
+  pinMode(ECHO, INPUT);
+  pinMode(RELAY, OUTPUT);
+  digitalWrite(RELAY, LOW); // Iniciar apagado
+
+  lcd.init();
+  lcd.backlight();
+  
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  lcd.print("Conectando WiFi");
+  while (WiFi.status() != WL_CONNECTED) { delay(500); }
+  
+  config.host = FIREBASE_HOST;
+  config.signer.tokens.legacy_token = FIREBASE_AUTH;
+  Firebase.begin(&config, &auth);
+  timeClient.begin();
+}
+
+void loop() {
+  timeClient.update();
+  
+  // 1. Lectura con filtro (Promedio de 5)
+  long suma = 0;
+  for(int i=0; i<5; i++) {
+    digitalWrite(TRIG, LOW); delayMicroseconds(2);
+    digitalWrite(TRIG, HIGH); delayMicroseconds(10);
+    digitalWrite(TRIG, LOW);
+    suma += pulseIn(ECHO, HIGH);
+    delay(20);
+  }
+  float distancia = (suma / 5.0) * 0.034 / 2;
+
+  // 2. Cálculo de Porcentaje
+  float porcentaje = (DIST_VACIO - distancia) / (DIST_VACIO - DIST_LLENO) * 100;
+  porcentaje = constrain(porcentaje, 0, 100);
+
+  // 3. Lógica de Histéresis (30% - 90%)
+  if (porcentaje <= 30 && !bombaActiva) {
+    bombaActiva = true;
+    digitalWrite(RELAY, HIGH);
+  } else if (porcentaje >= 90 && bombaActiva) {
+    bombaActiva = false;
+    digitalWrite(RELAY, LOW);
+  }
+
+  // 4. LCD
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("Nivel: "); lcd.print((int)porcentaje); lcd.print("%");
+  lcd.setCursor(0, 1);
+  lcd.print(bombaActiva ? "BOMBA: ON" : "BOMBA: OFF");
+
+  // 5. Firebase (Tiempo Real y Forense)
+  FirebaseJson json;
+  json.set("porcentaje", porcentaje);
+  json.set("bomba", bombaActiva);
+  json.set("distancia", distancia);
+  json.set("timestamp", timeClient.getFormattedTime());
+  
+  // Actualizar estado actual
+  Firebase.setJSON(fbdo, "/Tanque/EstadoActual", json);
+  
+  // Crear LOG forense cada 30 segundos (opcional para no saturar)
+  static unsigned long lastLog = 0;
+  if(millis() - lastLog > 30000) {
+    Firebase.pushJSON(fbdo, "/Tanque/LogHistorico", json);
+    lastLog = millis();
+  }
+
+  delay(2000); // Esperar 2 segundos para la siguiente lectura
+}
