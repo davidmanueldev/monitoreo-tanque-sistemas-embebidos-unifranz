@@ -11,6 +11,8 @@ dependencies:
   firebase_database: ^12.3.0
   flutter:
     sdk: flutter
+  google_fonts: ^8.1.0
+  wave: ^0.2.2
 
 dev_dependencies:
   flutter_test:
